@@ -1,0 +1,30 @@
+name: Build APK
+on: [workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Build
+        run: |
+          export ANDROID_HOME=$ANDROID_SDK_ROOT
+          export BT=$ANDROID_HOME/build-tools/34.0.0
+          export JAR=$ANDROID_HOME/platforms/android-34/android.jar
+          cd launcher && mkdir -p build/gen build/classes build/dex
+          $BT/aapt2 compile --dir res -o build/res.zip
+          $BT/aapt2 link -o build/base.apk -I $JAR --manifest AndroidManifest.xml --java build/gen -A assets --min-sdk-version 30 --target-sdk-version 30 build/res.zip
+          javac --release 11 -classpath $JAR -d build/classes $(find src build/gen -name '*.java')
+          $BT/d8 --min-api 30 --lib $JAR --output build/dex $(find build/classes -name '*.class')
+          cp build/base.apk build/unsigned.apk
+          (cd build/dex && zip -q -u ../unsigned.apk classes.dex)
+          $BT/zipalign -f 4 build/unsigned.apk build/aligned.apk
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias tvhome -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=tvhome"
+          $BT/apksigner sign --ks debug.keystore --ks-pass pass:android --out build/tvhome.apk build/aligned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tvhome-apk
+          path: launcher/build/tvhome.apk
