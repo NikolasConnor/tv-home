@@ -9,30 +9,6 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Translate to Russian
-        run: |
-          find launcher/res launcher/src -type f \( -name "*.xml" -o -name "*.java" \) -exec sed -i \
-            -e 's/>Inputs</>Входы</g' \
-            -e 's/"Inputs"/"Входы"/g' \
-            -e 's/>Settings</>Настройки</g' \
-            -e 's/"Settings"/"Настройки"/g' \
-            -e 's/>ALL APPS</>ВСЕ ПРИЛОЖЕНИЯ</g' \
-            -e 's/"ALL APPS"/"ВСЕ ПРИЛОЖЕНИЯ"/g' \
-            -e 's/>All Apps</>Все приложения</g' \
-            -e 's/"All Apps"/"Все приложения"/g' \
-            -e 's/>Offline</>Сеть</g' \
-            -e 's/"Offline"/"Сеть"/g' \
-            -e 's/"Good morning"/"Доброе утро"/g' \
-            -e 's/"Good afternoon"/"Добрый день"/g' \
-            -e 's/"Good evening"/"Добрый вечер"/g' \
-            -e 's/"Good night"/"Доброй ночи"/g' \
-            -e 's/"GOOD MORNING"/"ДОБРОЕ УТРО"/g' \
-            -e 's/"GOOD AFTERNOON"/"ДОБРЫЙ ДЕНЬ"/g' \
-            -e 's/"GOOD EVENING"/"ДОБРЫЙ ВЕЧЕР"/g' \
-            -e 's/"GOOD NIGHT"/"ДОБРОЙ НОЧИ"/g' \
-            -e 's/"Live TV"/"ТВ-каналы"/g' \
-            -e 's/"No signal"/"Нет сигнала"/g' \
-            {} +
       - name: Build
         run: |
           export ANDROID_HOME=$ANDROID_SDK_ROOT
@@ -46,9 +22,9 @@ jobs:
           cp build/base.apk build/unsigned.apk
           (cd build/dex && zip -q -u ../unsigned.apk classes.dex)
           $BT/zipalign -f 4 build/unsigned.apk build/aligned.apk
-          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias tvhome -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=tvhome"
-          $BT/apksigner sign --ks debug.keystore --ks-pass pass:android --out build/tvhome.apk build/aligned.apk
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias tvos -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=tvOS"
+          $BT/apksigner sign --ks debug.keystore --ks-pass pass:android --out build/tvos.apk build/aligned.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: tvhome-apk
+          name: tvos-apk
           path: launcher/build/tvhome.apk
