@@ -719,7 +719,7 @@ public class MainActivity extends Activity {
         greeting.setText(h < 5 ? "ДОБРОЙ НОЧИ" : h < 12 ? "ДОБРОЕ УТРО" : h < 17 ? "ДОБРЫЙ ДЕНЬ" : "ДОБРЫЙ ВЕЧЕР");
         boolean is24 = android.text.format.DateFormat.is24HourFormat(this);
         clock.setText(new SimpleDateFormat(is24 ? "H:mm" : "h:mm", Locale.getDefault()).format(now.getTime()));
-        ampm.setText(is24 ? "" : (h < 12 ? "AM" : "PM"));
+        ampm.setText(is24 ? "" : (h < 12 ? "ДП" : "ПП"));
         date.setText(new SimpleDateFormat("EEEE, d MMMM", new Locale("ru")).format(now.getTime()).toUpperCase(new Locale("ru")));
     }
 
