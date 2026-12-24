@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
     private long wallChangedAt;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable rotateWallpaper = this::nextWallpaper;
-    static final long WALLPAPER_INTERVAL_MS = 10 * 60 * 1000;
+    static final long WALLPAPER_INTERVAL_MS = 30 * 60 * 1000;
     private TextView greeting, clock, ampm, date, title, wifiPill, appsLabel;
     private int glowColor = 0xFF3A3A3A;
     private ValueAnimator glowAnim;
@@ -350,7 +350,7 @@ public class MainActivity extends Activity {
             }
             ((TextView) v).setTextColor(has ? 0xFF111111 : 0xF2FFFFFF);
             v.animate().scaleX(has ? 1.09f : 1f).scaleY(has ? 1.09f : 1f).translationZ(has ? dp(8) : 0)
-                    .setInterpolator(new OvershootInterpolator(2f)).setDuration(200).start();
+                    .setInterpolator(new OvershootInterpolator(2f)).setDuration(130).start();
             if (has) { lastFocusedId = v.getId(); scroll.smoothScrollTo(0, 0); fadeGlow(1f); }
         });
         return p;
@@ -554,7 +554,7 @@ public class MainActivity extends Activity {
 
     private void showAppOptionsDialog(App app, boolean inDock) {
         List<String> items = new ArrayList<>();
-        items.add(inDock ? "Убрать из дока (в общую сетку)" : "Закрепить в доке Apple TV");
+        items.add(inDock ? "Убрать из дока (в общую сетку)" : "Закрепить в доке tvOS");
         items.add("Скрыть с главного экрана");
         items.add("О приложении (очистить кэш)");
         items.add("Удалить приложение");
@@ -751,7 +751,7 @@ public class MainActivity extends Activity {
     private void animateGlow(int to) {
         if (glowAnim != null) glowAnim.cancel();
         glowAnim = ValueAnimator.ofObject(new ArgbEvaluator(), glowColor, to);
-        glowAnim.setDuration(420);
+        glowAnim.setDuration(180);
         glowAnim.addUpdateListener(a -> setGlow((int) a.getAnimatedValue()));
         glowAnim.start();
     }
@@ -800,7 +800,7 @@ public class MainActivity extends Activity {
         root.addView(wallFront, 1, new FrameLayout.LayoutParams(-1, -1));
         wallFront.setImageBitmap(bm);
         wallFront.setAlpha(0f);
-        wallFront.animate().alpha(1f).setDuration(firstWallpaper ? 600 : 1800).withEndAction(() -> {
+        wallFront.animate().alpha(1f).setDuration(firstWallpaper ? 250 : 450).withEndAction(() -> {
             wallBack.setImageDrawable(null);
         }).start();
         firstWallpaper = false;
@@ -814,7 +814,7 @@ public class MainActivity extends Activity {
     private void playEntrance() {
         hero.setAlpha(0f);
         hero.setTranslationY(dp(16));
-        hero.animate().alpha(1f).translationY(0f).setDuration(550)
+        hero.animate().alpha(1f).translationY(0f).setDuration(220)
                 .setInterpolator(new DecelerateInterpolator()).start();
     }
 
