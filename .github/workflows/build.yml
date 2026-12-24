@@ -27,4 +27,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: tvos-apk
-          path: launcher/build/tvhome.apk
+          path: launcher/build/tvos.apk
