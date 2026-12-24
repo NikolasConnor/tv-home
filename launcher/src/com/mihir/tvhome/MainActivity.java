@@ -83,7 +83,9 @@ public class MainActivity extends Activity {
 
     private HomeScrollView scroll;
     private LinearLayout content, dockRow;
-    private FrameLayout hero;
+    private FrameLayout hero, startupOverlay;
+    private int appLoadGeneration;
+    private boolean entrancePending = true;
     private LinearLayout grid;
     private View glow;
     private ImageView wallBack, wallFront;
@@ -107,8 +109,12 @@ public class MainActivity extends Activity {
     private final BroadcastReceiver tick = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { updateClock(); updateWifi(); }
     };
+    private final Runnable rebuildApps = this::buildApps;
     private final BroadcastReceiver packages = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { buildApps(); }
+        @Override public void onReceive(Context c, Intent i) {
+            handler.removeCallbacks(rebuildApps);
+            handler.postDelayed(rebuildApps, 350L);
+        }
     };
 
     // ---------------------------------------------------------------- lifecycle
@@ -149,8 +155,7 @@ public class MainActivity extends Activity {
         View last = lastFocusedId == View.NO_ID ? null : findViewById(lastFocusedId);
         if (last == null && !dockCards.isEmpty()) last = dockCards.get(0);
         if (last != null) last.requestFocus();
-        if (getPackageManager().getChangedPackages(packageSeq) != null) buildApps();
-        if (firstShow) { firstShow = false; playEntrance(); }
+        if (firstShow) firstShow = false;
         if (wallIndex < 0 || SystemClock.elapsedRealtime() - wallChangedAt >= WALLPAPER_INTERVAL_MS) nextWallpaper();
         else scheduleWallpaper(WALLPAPER_INTERVAL_MS - (SystemClock.elapsedRealtime() - wallChangedAt));
     }
@@ -228,6 +233,8 @@ public class MainActivity extends Activity {
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
         content = new LinearLayout(this);
+        content.setAlpha(0f);
+        content.setTranslationY(dp(18));
         content.setOrientation(LinearLayout.VERTICAL);
         content.setClipChildren(false);
         content.setClipToPadding(false);
@@ -277,6 +284,23 @@ public class MainActivity extends Activity {
         grid.setClipChildren(false);
         grid.setClipToPadding(false);
         content.addView(grid, llp(-1, -2, dp(68), 0, dp(68), dp(160)));
+
+        startupOverlay = new FrameLayout(this);
+        startupOverlay.setBackgroundColor(0xFF111214);
+        TextView brand = text(42, "sans-serif-light", 0xFFF4F2ED);
+        brand.setText("tvOS");
+        brand.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams brandLp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+        brandLp.bottomMargin = dp(18);
+        startupOverlay.addView(brand, brandLp);
+        TextView loading = text(10, "sans-serif-medium", 0x99F4F2ED);
+        loading.setText("ЗАГРУЗКА ПРИЛОЖЕНИЙ");
+        loading.setLetterSpacing(0.22f);
+        loading.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams loadingLp = new FrameLayout.LayoutParams(-1, dp(24), Gravity.CENTER);
+        loadingLp.topMargin = dp(76);
+        startupOverlay.addView(loading, loadingLp);
+        root.addView(startupOverlay, new FrameLayout.LayoutParams(-1, -1));
         return root;
     }
 
@@ -376,53 +400,60 @@ public class MainActivity extends Activity {
     }
 
     private void buildApps() {
-        hidden.clear();
-        hidden.addAll(Arrays.asList(getResources().getStringArray(R.array.hidden_apps)));
-        hidden.addAll(prefs.getStringSet("user_hidden", new HashSet<>()));
-        hidden.add(getPackageName());
+        final int generation = ++appLoadGeneration;
+        final Set<String> hiddenApps = new HashSet<>(Arrays.asList(getResources().getStringArray(R.array.hidden_apps)));
+        hiddenApps.addAll(prefs.getStringSet("user_hidden", new HashSet<>()));
+        hiddenApps.add(getPackageName());
+        final List<String> orderedDock = getOrderedDockList();
 
-        PackageManager pm = getPackageManager();
-        android.content.pm.ChangedPackages changed = pm.getChangedPackages(packageSeq);
-        if (changed != null) packageSeq = changed.getSequenceNumber();
+        new Thread(() -> {
+            PackageManager pm = getPackageManager();
+            android.content.pm.ChangedPackages changed = pm.getChangedPackages(packageSeq);
+            if (changed != null) packageSeq = changed.getSequenceNumber();
+            Map<String, App> byPkg = new HashMap<>();
 
-        Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
-        Map<String, App> byPkg = new HashMap<>();
-        for (ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
-            ActivityInfo ai = ri.activityInfo;
-            if (hidden.contains(ai.packageName) || byPkg.containsKey(ai.packageName)) continue;
-            App a = new App();
-            a.pkg = ai.packageName;
-            a.label = String.valueOf(ri.loadLabel(pm));
-            a.component = new ComponentName(ai.packageName, ai.name);
-            Drawable banner = ai.loadBanner(pm);
-            if (banner == null) banner = ai.applicationInfo.loadBanner(pm);
-            a.isBanner = banner != null;
-            a.art = banner != null ? banner : ri.loadIcon(pm);
-            a.color = sampleColor(a.pkg, a.art);
-            byPkg.put(a.pkg, a);
-        }
+            Intent leanback = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+            for (ResolveInfo ri : pm.queryIntentActivities(leanback, 0)) {
+                ActivityInfo ai = ri.activityInfo;
+                if (hiddenApps.contains(ai.packageName) || byPkg.containsKey(ai.packageName)) continue;
+                App a = new App();
+                a.pkg = ai.packageName;
+                a.label = String.valueOf(ri.loadLabel(pm));
+                a.component = new ComponentName(ai.packageName, ai.name);
+                Drawable banner = ai.loadBanner(pm);
+                if (banner == null) banner = ai.applicationInfo.loadBanner(pm);
+                a.isBanner = banner != null;
+                a.art = banner != null ? banner : ri.loadIcon(pm);
+                a.color = sampleColor(a.pkg, a.art);
+                byPkg.put(a.pkg, a);
+            }
 
-        Intent std = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        for (ResolveInfo ri : pm.queryIntentActivities(std, 0)) {
-            ActivityInfo ai = ri.activityInfo;
-            if (hidden.contains(ai.packageName) || byPkg.containsKey(ai.packageName)) continue;
-            App a = new App();
-            a.pkg = ai.packageName;
-            a.label = String.valueOf(ri.loadLabel(pm));
-            a.component = new ComponentName(ai.packageName, ai.name);
-            a.isBanner = false;
-            a.art = ri.loadIcon(pm);
-            a.color = sampleColor(a.pkg, a.art);
-            byPkg.put(a.pkg, a);
-        }
+            Intent standard = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            for (ResolveInfo ri : pm.queryIntentActivities(standard, 0)) {
+                ActivityInfo ai = ri.activityInfo;
+                if (hiddenApps.contains(ai.packageName) || byPkg.containsKey(ai.packageName)) continue;
+                App a = new App();
+                a.pkg = ai.packageName;
+                a.label = String.valueOf(ri.loadLabel(pm));
+                a.component = new ComponentName(ai.packageName, ai.name);
+                a.isBanner = false;
+                a.art = ri.loadIcon(pm);
+                a.color = sampleColor(a.pkg, a.art);
+                byPkg.put(a.pkg, a);
+            }
 
-        List<App> dock = new ArrayList<>();
-        for (String p : getOrderedDockList()) {
-            if (byPkg.containsKey(p)) dock.add(byPkg.remove(p));
-        }
-        List<App> rest = new ArrayList<>(byPkg.values());
-        Collections.sort(rest, (x, y) -> x.label.compareToIgnoreCase(y.label));
+            List<App> dock = new ArrayList<>();
+            for (String p : orderedDock) if (byPkg.containsKey(p)) dock.add(byPkg.remove(p));
+            List<App> rest = new ArrayList<>(byPkg.values());
+            Collections.sort(rest, (x, y) -> x.label.compareToIgnoreCase(y.label));
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || generation != appLoadGeneration) return;
+                renderApps(dock, rest);
+            });
+        }, "tvOS-app-discovery").start();
+    }
 
+    private void renderApps(List<App> dock, List<App> rest) {
         dockRow.removeAllViews();
         grid.removeAllViews();
         dockCards.clear();
@@ -455,11 +486,15 @@ public class MainActivity extends Activity {
         }
         appsLabel.setVisibility(rest.isEmpty() ? View.GONE : View.VISIBLE);
         wireFocus();
-
         if (!dock.isEmpty()) { title.setText(dock.get(0).label); setGlow(dock.get(0).color); }
         View last = lastFocusedId == View.NO_ID ? null : findViewById(lastFocusedId);
         if (last != null) last.requestFocus();
         else if (!dockCards.isEmpty()) dockCards.get(0).requestFocus();
+
+        if (entrancePending) {
+            entrancePending = false;
+            playEntrance();
+        }
     }
 
     /** tvOS Squircle 16:9 card with specular glass sheen and long-press management */
@@ -812,10 +847,15 @@ public class MainActivity extends Activity {
     }
 
     private void playEntrance() {
-        hero.setAlpha(0f);
-        hero.setTranslationY(dp(16));
-        hero.animate().alpha(1f).translationY(0f).setDuration(220)
+        content.animate().cancel();
+        content.setAlpha(0f);
+        content.setTranslationY(dp(18));
+        content.animate().alpha(1f).translationY(0f).setDuration(420)
                 .setInterpolator(new DecelerateInterpolator()).start();
+        if (startupOverlay != null) {
+            startupOverlay.animate().alpha(0f).setStartDelay(90L).setDuration(320L)
+                    .withEndAction(() -> startupOverlay.setVisibility(View.GONE)).start();
+        }
     }
 
     // ---------------------------------------------------------------- helpers
