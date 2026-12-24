@@ -887,7 +887,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private int sampleColor(String pkg, Drawable d) {
+    private synchronized int sampleColor(String pkg, Drawable d) {
         if (colorCache.containsKey(pkg)) return colorCache.get(pkg);
         int color = 0xFF3A3A3A;
         try {
